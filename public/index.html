@@ -2532,10 +2532,11 @@
   const texts = () => { try { return JSON.parse(localStorage.getItem('szx_texts')) || {}; } catch { return {}; } };
   const applyTexts = () => { const t = texts(); nodes.forEach(x => x.n.textContent = t[x.ori.trim()] ?? x.ori); };
   const keys = () => [...new Set(nodes.map(x => x.ori.trim()))];
+  window.applyTexts = applyTexts;
   window.saveTexts = reset => {
     const t = {};
     if (!reset) document.querySelectorAll('[data-txt]').forEach(el => { const k = keys()[el.dataset.txt]; if (el.value !== k) t[k] = el.value; });
-    localStorage.setItem('szx_texts', JSON.stringify(t)); applyTexts(); fillTexts(); showToast('Teks disimpan');
+    localStorage.setItem('szx_texts', JSON.stringify(t)); applyTexts(); fillTexts(); showToast('Teks disimpan'); window.pushCloudSnapshot?.(true);
   };
   const fillTexts = () => { const t = texts(); $('txt-list').innerHTML = keys().map((k, i) => `<textarea data-txt="${i}" rows="2" class="${inp}">${esc(t[k] ?? k)}</textarea>`).join(''); };
 
@@ -3094,14 +3095,14 @@
 (() => {
   const CLOUD_CFG_KEY = 'szx_cloud_sync_v1';
   const DEFAULT_CLOUD_CFG = {
-    endpoint: '',
+    endpoint: 'https://sewazx-api.fixelry7.workers.dev/api/state',
     apiKey: '',
     roomId: 'sewazx-semarang-prod',
     autoSync: true
   };
 
   window.getCloudConfig = () => {
-    try { return { ...DEFAULT_CLOUD_CFG, ...(JSON.parse(localStorage.getItem(CLOUD_CFG_KEY)) || {}) }; }
+    try { const c = { ...DEFAULT_CLOUD_CFG, ...(JSON.parse(localStorage.getItem(CLOUD_CFG_KEY)) || {}) }; c.endpoint = c.endpoint || DEFAULT_CLOUD_CFG.endpoint; return c; }
     catch { return { ...DEFAULT_CLOUD_CFG }; }
   };
 
@@ -3123,8 +3124,8 @@
     return {
       updatedAt: new Date().toISOString(),
       deviceHint: navigator.userAgent.slice(0, 60),
-      fleet: Array.isArray(window.fleetData) ? window.fleetData : [],
-      bookings: Array.isArray(window.bookingsData) ? window.bookingsData : [],
+      fleet: fleetData,
+      bookings: bookingsData,
       serviceLogs,
       siteSettings,
       promoTexts
@@ -3135,12 +3136,12 @@
     if (!snap || typeof snap !== 'object') return false;
     let changed = false;
     if (Array.isArray(snap.fleet) && snap.fleet.length) {
-      window.fleetData = snap.fleet;
+      fleetData = snap.fleet;
       localStorage.setItem(KEYS.FLEET, JSON.stringify(snap.fleet));
       changed = true;
     }
     if (Array.isArray(snap.bookings)) {
-      window.bookingsData = snap.bookings;
+      bookingsData = snap.bookings;
       localStorage.setItem(KEYS.BOOKINGS, JSON.stringify(snap.bookings));
       changed = true;
     }
@@ -3155,6 +3156,7 @@
     }
     if (snap.promoTexts && typeof snap.promoTexts === 'object') {
       localStorage.setItem('szx_texts', JSON.stringify(snap.promoTexts));
+      window.applyTexts?.();
       changed = true;
     }
     if (changed) {
@@ -3183,8 +3185,8 @@
   window.pushCloudSnapshot = async (silent = false) => {
     const cfg = getCloudConfig();
     const url = resolveUrl(cfg);
-    if (!url) {
-      updateCloudStatusUI('local');
+    if (!url || !cfg.apiKey) {
+      if (!silent && typeof showToast === 'function') showToast('Isi Kata Sandi Sinkron dulu', 'error');
       return false;
     }
     try {
@@ -3235,7 +3237,7 @@
 
   function scheduleCloudPush() {
     const cfg = getCloudConfig();
-    if (!cfg.autoSync || !resolveUrl(cfg)) return;
+    if (!cfg.autoSync || !cfg.apiKey || !resolveUrl(cfg)) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => { window.pushCloudSnapshot(true); }, 350);
   }
@@ -3311,8 +3313,8 @@
             <input id="cloud-room" type="text" value="${cfg.roomId.replace(/"/g, '&quot;')}" placeholder="sewazx-semarang-prod" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
           </div>
           <div>
-            <label class="block text-slate-500 mb-1">API Key / Bearer Token (Opsional)</label>
-            <input id="cloud-apikey" type="password" value="${cfg.apiKey.replace(/"/g, '&quot;')}" placeholder="Opsional" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
+            <label class="block text-slate-500 mb-1">Kata Sandi Sinkron (khusus admin)</label>
+            <input id="cloud-apikey" type="password" value="${cfg.apiKey.replace(/"/g, '&quot;')}" placeholder="Sama dengan ADMIN_TOKEN" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
