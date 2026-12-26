@@ -8,7 +8,7 @@
   },
   "kv_namespaces": [
     {
-      "binding": "SZX_STATE",
+      "binding": "SZX_STATE_KV",
       "id": "2152f4a886244eb1be242d608f0d99e1"
     }
   ]
